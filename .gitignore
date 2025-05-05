@@ -1,2 +1,3 @@
 *.pth
 env
+pred_mask*
