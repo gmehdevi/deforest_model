@@ -20,12 +20,12 @@ from torchvision.transforms import ToTensor
 from PIL import Image
 from tqdm import tqdm
 
-MODEL_CHECKPOINT   = "dl_ft_tversky_nds.pth"
+MODEL_CHECKPOINT   = "./best_model_dl_fpn.pth"
 RASTER_IN          = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/mosaics/mosaic_7.tif"
-OUT_MASK_TIF       = "./pred_mask_dl_ft_tversky_nds.tif"
+OUT_MASK_TIF       = "./masks/pred_mask_fpn_dice_tversky_nds.tif"
 PATCH_SIZE         = 256
-OVERLAP            = 0
-THRESHOLD          = 0.95
+OVERLAP            = 0.5
+THRESHOLD          = 0.5
 MIN_REGION_PIXELS  = 100000
 CLOSING_SIZE       = 5
 
@@ -119,7 +119,7 @@ def main():
             else:
                 raw_patch = raw_patch.astype(np.uint8)
 
-            img_hwc = np.moveaxis(raw_patch, 0, -1)  # CHW to HWC
+            img_hwc = np.moveaxis(raw_patch, 0, -1)
             pil     = Image.fromarray(img_hwc).resize(
                           (args.patch_size, args.patch_size),
                           Image.BILINEAR

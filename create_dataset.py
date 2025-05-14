@@ -13,7 +13,6 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from tqdm import tqdm
 
-# ─── GLOBAL CONSTANTS ─────────────────────────────────────────────────────────
 RASTER_PATH      = "/mnt/Gabriel/Ortofoto/mosaic.tif"
 VECTOR_PATH      = "~/train.gpkg"
 OUTPUT_IMG_DIR   = "/mnt/Gabriel/Ortofoto/deforest/images"
@@ -21,10 +20,9 @@ OUTPUT_MASK_DIR  = "/mnt/Gabriel/Ortofoto/deforest/masks"
 CRS              = "EPSG:5514"
 PATCH_SIZE       = 128
 OVERLAP          = 0.5
-BLUR_ENABLED     = False   # ← flip to True to blur
+BLUR_ENABLED     = False
 BLUR_SIGMA       = 10
-MIN_MASK_PIXELS  = 0       # unchanged
-# ─────────────────────────────────────────────────────────────────────────────
+MIN_MASK_PIXELS  = 0 
 
 def contrast_stretch(band):
     mn, mx = band.min(), band.max()
@@ -34,8 +32,6 @@ def contrast_stretch(band):
     return stretched.astype(np.uint8)
 
 def save_png_patch(img_patch, mask_patch, pid, img_out_dir, mask_out_dir):
-    # img_patch shape = (bands, H, W)
-    # mask_patch = binary uint8 HxW
     bands, H, W = img_patch.shape
     if bands >= 3:
         rgb = np.dstack([
@@ -68,9 +64,7 @@ def main():
     os.makedirs(args.out_img_dir,  exist_ok=True)
     os.makedirs(args.out_mask_dir, exist_ok=True)
 
-    # read & reproject vector
     gdf = gpd.read_file(os.path.expanduser(args.vector)).to_crs(args.crs)
-    # pre‐rasterize ALL features into one “label” mask, with pixel values = feature_index+1
     with rasterio.open(args.raster) as src0:
         meta = src0.meta
     label_full = rasterize(
@@ -84,8 +78,6 @@ def main():
     feature_counts = {i:0 for i in range(1, len(gdf)+1)}
     basename = os.path.splitext(os.path.basename(args.vector))[0]
 
-    # for overall stats
-    stats = []
     stats_writer = csv.writer(open(os.path.join(args.out_img_dir,"patch_stats.csv"),"w",newline=""))
     stats_writer.writerow(["pid","feature","def_pct"])
 
@@ -94,20 +86,15 @@ def main():
     for row in tqdm(range(0, meta["height"] - args.patch_size + 1, stride), desc="Rows"):
       for col in range(0, meta["width"]  - args.patch_size + 1, stride):
         window = Window(col, row, args.patch_size, args.patch_size)
-        # cut out the slice of label_full
         lbl_patch = label_full[row:row+args.patch_size, col:col+args.patch_size]
-        # find dominant feature in this patch
         vals, counts = np.unique(lbl_patch, return_counts=True)
-        # ignore background (0)
         nonzero = vals!=0
         if not np.any(nonzero):
             continue
         vals = vals[nonzero]; counts=counts[nonzero]
-        feat = int(vals[np.argmax(counts)])  # feature index (1-based)
-        # read imagery
+        feat = int(vals[np.argmax(counts)])
         with rasterio.open(args.raster) as src:
           img_patch = src.read(window=window)
-        # mask = deforestation footprint (binary)
         mask_patch = (lbl_patch==feat).astype(np.uint8)
 
         def_pct = mask_patch.mean()

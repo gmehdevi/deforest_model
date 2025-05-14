@@ -15,11 +15,95 @@ from torchvision import transforms
 from torchvision.transforms import InterpolationMode
 from PIL import Image, ImageDraw
 
-# ─── OPTIONS ───────────────────────────────────────────────────────────────────
-# Supported: resnet34, resnet50, mobilenet_v2, efficientnet-b0, efficientnet-b3, ...
-ENCODER_NAME    = "efficientnet-b3"
+# Available backbones and their pretrained-weights options:
+#   • resnet18        → ['imagenet', 'ssl', 'swsl']
+#   • resnet34        → ['imagenet']
+#   • resnet50        → ['imagenet', 'ssl', 'swsl']
+#   • resnet101       → ['imagenet']
+#   • resnet152       → ['imagenet']
+#   • resnext50_32x4d → ['imagenet', 'ssl', 'swsl']
+#   • resnext101_32x4d → ['ssl', 'swsl']
+#   • resnext101_32x8d → ['imagenet', 'instagram', 'ssl', 'swsl']
+#   • resnext101_32x16d → ['instagram', 'ssl', 'swsl']
+#   • resnext101_32x32d → ['instagram']
+#   • resnext101_32x48d → ['instagram']
+#   • dpn68           → ['imagenet']
+#   • dpn68b          → ['imagenet+5k']
+#   • dpn92           → ['imagenet+5k']
+#   • dpn98           → ['imagenet']
+#   • dpn107          → ['imagenet+5k']
+#   • dpn131          → ['imagenet']
+#   • vgg11           → ['imagenet']
+#   • vgg11_bn        → ['imagenet']
+#   • vgg13           → ['imagenet']
+#   • vgg13_bn        → ['imagenet']
+#   • vgg16           → ['imagenet']
+#   • vgg16_bn        → ['imagenet']
+#   • vgg19           → ['imagenet']
+#   • vgg19_bn        → ['imagenet']
+#   • senet154        → ['imagenet']
+#   • se_resnet50     → ['imagenet']
+#   • se_resnet101    → ['imagenet']
+#   • se_resnet152    → ['imagenet']
+#   • se_resnext50_32x4d → ['imagenet']
+#   • se_resnext101_32x4d → ['imagenet']
+#   • densenet121     → ['imagenet']
+#   • densenet169     → ['imagenet']
+#   • densenet201     → ['imagenet']
+#   • densenet161     → ['imagenet']
+#   • inceptionresnetv2 → ['imagenet', 'imagenet+background']
+#   • inceptionv4     → ['imagenet', 'imagenet+background']
+#   • efficientnet-b0 → ['imagenet', 'advprop']
+#   • efficientnet-b1 → ['imagenet', 'advprop']
+#   • efficientnet-b2 → ['imagenet', 'advprop']
+#   • efficientnet-b3 → ['imagenet', 'advprop']
+#   • efficientnet-b4 → ['imagenet', 'advprop']
+#   • efficientnet-b5 → ['imagenet', 'advprop']
+#   • efficientnet-b6 → ['imagenet', 'advprop']
+#   • efficientnet-b7 → ['imagenet', 'advprop']
+#   • mobilenet_v2    → ['imagenet']
+#   • xception        → ['imagenet']
+#   • timm-efficientnet-b0 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b1 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b2 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b3 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b4 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b5 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b6 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b7 → ['imagenet', 'advprop', 'noisy-student']
+#   • timm-efficientnet-b8 → ['imagenet', 'advprop']
+#   • timm-efficientnet-l2 → ['noisy-student', 'noisy-student-475']
+#   • timm-tf_efficientnet_lite0 → ['imagenet']
+#   • timm-tf_efficientnet_lite1 → ['imagenet']
+#   • timm-tf_efficientnet_lite2 → ['imagenet']
+#   • timm-tf_efficientnet_lite3 → ['imagenet']
+#   • timm-tf_efficientnet_lite4 → ['imagenet']
+#   • timm-skresnet18 → ['imagenet']
+#   • timm-skresnet34 → ['imagenet']
+#   • timm-skresnext50_32x4d → ['imagenet']
+#   • mit_b0          → ['imagenet']
+#   • mit_b1          → ['imagenet']
+#   • mit_b2          → ['imagenet']
+#   • mit_b3          → ['imagenet']
+#   • mit_b4          → ['imagenet']
+#   • mit_b5          → ['imagenet']
+#   • mobileone_s0    → ['imagenet']
+#   • mobileone_s1    → ['imagenet']
+#   • mobileone_s2    → ['imagenet']
+#   • mobileone_s3    → ['imagenet']
+#   • mobileone_s4    → ['imagenet']
 
+ENCODER_NAME    = "efficientnet-b3"
 ENCODER_WEIGHTS = "imagenet"  # or None
+
+from segmentation_models_pytorch.encoders import encoders as _smp_encoders
+
+print("Available backbones and their pretrained-weights options:")
+for backbone_name, backbone_cfg in _smp_encoders.items():
+    weight_opts = list(backbone_cfg['pretrained_settings'].keys())
+    print(f"  • {backbone_name:15s} → {weight_opts}")
+print("")  # blank line for readability
+
 
 class PatchDataset(Dataset):
     def __init__(self, img_paths, mask_paths, augment=False, image_size=None):
@@ -49,12 +133,10 @@ class PatchDataset(Dataset):
         return len(self.img_paths)
 
     def __getitem__(self, i):
-        # --- load raw numpy arrays (CHW for img, HW for mask) ---
-        img = np.load(self.img_paths[i])   # shape (C,H,W)
-        msk = np.load(self.mask_paths[i])  # shape (H,W)
-        img = np.moveaxis(img, 0, -1)      # to HWC
+        img = np.load(self.img_paths[i])
+        msk = np.load(self.mask_paths[i])
+        img = np.moveaxis(img, 0, -1) 
 
-        # --- resize both to (sz,sz) ---
         pil_img = transforms.functional.resize(
             Image.fromarray(img.astype(np.uint8)),
             (self.sz, self.sz)
@@ -65,22 +147,18 @@ class PatchDataset(Dataset):
             interpolation=InterpolationMode.NEAREST
         )
 
-        # --- optional augment ---
         if self.augment:
-            # share flips but *only* jitter image
             seed = random.randint(0, 1_000_000)
             torch.manual_seed(seed)
             pil_img = self.img_tf(pil_img)
             torch.manual_seed(seed)
             pil_msk = self.mask_tf(pil_msk)
 
-        # --- back to arrays ---
         img = np.array(pil_img).astype(np.float32)
         msk = np.array(pil_msk).astype(np.float32)
 
-        # --- to tensors ---
-        img = self.to_tensor(img)                  # [0,1]
-        msk = torch.from_numpy(msk).unsqueeze(0)   # shape (1,H,W), values {0,1}
+        img = self.to_tensor(img) 
+        msk = torch.from_numpy(msk).unsqueeze(0) 
 
         return img, msk
 
@@ -104,7 +182,6 @@ class EarlyStopping:
             self.num_bad += 1
         return self.num_bad >= self.patience
 
-# Helpers for visualization…
 def make_rgb_from_tensor(img_tensor):
     patch = img_tensor.cpu().numpy()
     C, H, W = patch.shape
@@ -132,6 +209,19 @@ def save_visual(epoch, out_dir, img_tensor, label_mask, pred_mask):
     draw.text((2*W+5,5), "Pred",  fill="white")
     canvas.save(os.path.join(out_dir, f'epoch_{epoch:03d}.png'))
 
+class DiceTverskyLoss(torch.nn.Module):
+    def __init__(self, dice_weight: float = 1.0, tversky_weight: float = 1.0):
+        super().__init__()
+        self.dice     = smp.losses.DiceLoss(mode='binary')
+        self.tversky  = smp.losses.TverskyLoss(mode='binary')
+        self.dw       = dice_weight
+        self.tw       = tversky_weight
+
+    def forward(self, y_pred, y_true):
+        d = self.dice(y_pred, y_true)
+        t = self.tversky(y_pred, y_true)
+        return self.dw * d + self.tw * t
+        
 def main():
     cfg = configparser.ConfigParser()
     cfg.read('config.ini')
@@ -155,7 +245,6 @@ def main():
     sched_type   = None if sched_type=='none' else sched_type
     sched_patience= t.getint('scheduler_patience')
 
-    # build model factories using keyword args!
     factories = {
         'deeplabv3+': lambda: smp.DeepLabV3Plus(
             encoder_name=ENCODER_NAME,
@@ -180,20 +269,6 @@ def main():
         for p in model.encoder.parameters(): p.requires_grad=False
 
 
-    class DiceTverskyLoss(torch.nn.Module):
-        def __init__(self, dice_weight: float = 1.0, tversky_weight: float = 1.0):
-            super().__init__()
-            self.dice     = smp.losses.DiceLoss(mode='binary')
-            self.tversky  = smp.losses.TverskyLoss(mode='binary')
-            self.dw       = dice_weight
-            self.tw       = tversky_weight
-
-        def forward(self, y_pred, y_true):
-            d = self.dice(y_pred, y_true)
-            t = self.tversky(y_pred, y_true)
-            return self.dw * d + self.tw * t
-        
-    # loss selection
     losses = {
         'dice':    lambda: smp.losses.DiceLoss(mode='binary'),
         'bce':     lambda: smp.losses.SoftBCEWithLogitsLoss(),
@@ -209,7 +284,6 @@ def main():
     device      = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model.to(device)
 
-    # data & loaders
     imgs  = sorted(glob.glob(os.path.join(img_dir,  '*.npy')))
     masks = sorted(glob.glob(os.path.join(mask_dir, '*.npy')))
     assert len(imgs)==len(masks), "Image/mask count mismatch"
@@ -270,7 +344,7 @@ def main():
 
         val_loss /= n_val; val_acc/= n_val; val_iou/=n_val; val_f1/=n_val
 
-        # ─── VISUALIZE one random patch ───────────────────────────────
+        # ─── VISUALIZE───────────────────────────────
         idx_vis = random.randrange(len(val_ds))
         xb0,yb0 = val_ds[idx_vis]
         with torch.no_grad():

@@ -22,7 +22,6 @@ NODATA = None
 
 OUTPUT_PIXEL_SIZE = None  
 
-# metres in CRS units – max distance to consider two rasters as neighbors
 PROXIMITY_THRESHOLD = 100  
 
 Image.MAX_IMAGE_PIXELS = None
