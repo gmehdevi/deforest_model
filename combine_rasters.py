@@ -18,7 +18,7 @@ from PIL import Image
 ZIP_FOLDER = "/mnt/Gabriel/Ortofoto/"
 OUTPUT_DIR = "/mnt/Gabriel/Ortofoto/mosaics/"
 TARGET_CRS = "EPSG:5514"
-NODATA = 0
+NODATA = None
 
 OUTPUT_PIXEL_SIZE = None  
 

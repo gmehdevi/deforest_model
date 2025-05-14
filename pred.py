@@ -20,17 +20,17 @@ from torchvision.transforms import ToTensor
 from PIL import Image
 from tqdm import tqdm
 
-MODEL_CHECKPOINT   = "unet_ft_dice.pth"
+MODEL_CHECKPOINT   = "dl_ft_tversky_nds.pth"
 RASTER_IN          = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/mosaics/mosaic_7.tif"
-OUT_MASK_TIF       = "./pred_mask_unetft.tif"
+OUT_MASK_TIF       = "./pred_mask_dl_ft_tversky_nds.tif"
 PATCH_SIZE         = 256
 OVERLAP            = 0
-THRESHOLD          = 0.5 
-MIN_REGION_PIXELS  = 1000
+THRESHOLD          = 0.95
+MIN_REGION_PIXELS  = 100000
 CLOSING_SIZE       = 5
 
 BLUR_ENABLED       = False
-BLUR_SIGMA         = 10
+BLUR_SIGMA         = 3
 
 
 def get_model_from_ckpt(ckpt: dict) -> torch.nn.Module:

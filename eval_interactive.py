@@ -18,7 +18,7 @@ from matplotlib.widgets import Slider
 from torchvision import transforms
 from PIL import Image
 
-MODEL_CKPT = "unet_ft_dice.pth"
+MODEL_CKPT = "./best_model_dl.pth"
 DATA_DIR   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest/images"
 MASK_DIR   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest/masks"  # or None
 IMAGE_SIZE = 256

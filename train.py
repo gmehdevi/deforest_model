@@ -15,19 +15,32 @@ from torchvision import transforms
 from torchvision.transforms import InterpolationMode
 from PIL import Image, ImageDraw
 
-# options: resnet34, resnet50, mobilenet_v2, efficientnet-b0 ...
-ENCODER_NAME    = "efficientnet-b0"
-ENCODER_WEIGHTS = None
+# ─── OPTIONS ───────────────────────────────────────────────────────────────────
+# Supported: resnet34, resnet50, mobilenet_v2, efficientnet-b0, efficientnet-b3, ...
+ENCODER_NAME    = "efficientnet-b3"
+
+ENCODER_WEIGHTS = "imagenet"  # or None
 
 class PatchDataset(Dataset):
-    def __init__(self, img_paths, mask_paths, augment=False,
-                 variable_input=False, image_size=None):
+    def __init__(self, img_paths, mask_paths, augment=False, image_size=None):
         self.img_paths  = img_paths
         self.mask_paths = mask_paths
         self.augment    = augment
         self.sz         = image_size
+
         self.to_tensor  = transforms.ToTensor()
-        self.aug_tf     = transforms.Compose([
+
+        self.img_tf     = transforms.Compose([
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.RandomVerticalFlip(p=0.5),
+            transforms.ColorJitter(
+                brightness=0.2,
+                contrast=0.2,
+                saturation=0.2,
+                hue=0.2
+            ),
+        ])
+        self.mask_tf    = transforms.Compose([
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.RandomVerticalFlip(p=0.5),
         ])
@@ -36,10 +49,12 @@ class PatchDataset(Dataset):
         return len(self.img_paths)
 
     def __getitem__(self, i):
-        img = np.load(self.img_paths[i])
-        msk = np.load(self.mask_paths[i])
-        img = np.moveaxis(img, 0, -1)
+        # --- load raw numpy arrays (CHW for img, HW for mask) ---
+        img = np.load(self.img_paths[i])   # shape (C,H,W)
+        msk = np.load(self.mask_paths[i])  # shape (H,W)
+        img = np.moveaxis(img, 0, -1)      # to HWC
 
+        # --- resize both to (sz,sz) ---
         pil_img = transforms.functional.resize(
             Image.fromarray(img.astype(np.uint8)),
             (self.sz, self.sz)
@@ -49,21 +64,24 @@ class PatchDataset(Dataset):
             (self.sz, self.sz),
             interpolation=InterpolationMode.NEAREST
         )
-        img = np.array(pil_img)
-        msk = np.array(pil_msk)
 
-        # augmentation
+        # --- optional augment ---
         if self.augment:
-            seed = np.random.randint(0, 1_000_000)
+            # share flips but *only* jitter image
+            seed = random.randint(0, 1_000_000)
             torch.manual_seed(seed)
-            pil_img = self.aug_tf(Image.fromarray(img))
+            pil_img = self.img_tf(pil_img)
             torch.manual_seed(seed)
-            pil_msk = self.aug_tf(Image.fromarray(msk))
-            img = np.array(pil_img)
-            msk = np.array(pil_msk)
+            pil_msk = self.mask_tf(pil_msk)
 
-        img = self.to_tensor(img.astype(np.float32))
-        msk = torch.from_numpy(msk.astype(np.float32)).unsqueeze(0)
+        # --- back to arrays ---
+        img = np.array(pil_img).astype(np.float32)
+        msk = np.array(pil_msk).astype(np.float32)
+
+        # --- to tensors ---
+        img = self.to_tensor(img)                  # [0,1]
+        msk = torch.from_numpy(msk).unsqueeze(0)   # shape (1,H,W), values {0,1}
+
         return img, msk
 
 class EarlyStopping:
@@ -78,8 +96,7 @@ class EarlyStopping:
         if self.best is None:
             self.best = metric
             return False
-        improvement = ((metric - self.best) if self.mode=='max'
-                       else (self.best - metric))
+        improvement = (metric - self.best) if self.mode=='max' else (self.best - metric)
         if improvement > self.min_delta:
             self.best    = metric
             self.num_bad = 0
@@ -87,17 +104,13 @@ class EarlyStopping:
             self.num_bad += 1
         return self.num_bad >= self.patience
 
+# Helpers for visualization…
 def make_rgb_from_tensor(img_tensor):
-    """
-    Contrast-stretch each of the first three channels in [0,1] to 0-255.
-    """
     patch = img_tensor.cpu().numpy()
     C, H, W = patch.shape
-    bands = patch[:3]
-    if C < 3:
-        bands = np.concatenate([bands[0:1]]*3, axis=0)
+    bands = patch[:3] if C>=3 else np.concatenate([patch[0:1]]*3, axis=0)
     rgb = np.stack([
-        ((b - b.min()) / (b.max() - b.min()) * 255).astype(np.uint8)
+        ((b - b.min())/(b.max()-b.min())*255).astype(np.uint8)
         for b in bands
     ], axis=-1)
     return rgb
@@ -105,178 +118,177 @@ def make_rgb_from_tensor(img_tensor):
 def save_visual(epoch, out_dir, img_tensor, label_mask, pred_mask):
     label_arr = label_mask.squeeze().cpu().numpy()
     pred_arr  = pred_mask.squeeze().cpu().numpy()
+    img_arr   = make_rgb_from_tensor(img_tensor)
 
-    img_arr = make_rgb_from_tensor(img_tensor[:3])
-
-    label_img = (label_arr * 255).astype(np.uint8)
-    pred_img  = (pred_arr  * 255).astype(np.uint8)
-
-    H, W = label_img.shape
-
+    H, W = label_arr.shape
     canvas = Image.new('RGB', (W*3, H))
     canvas.paste(Image.fromarray(img_arr),             (0,   0))
-    canvas.paste(Image.fromarray(label_img).convert('RGB'), (W,   0))
-    canvas.paste(Image.fromarray(pred_img).convert('RGB'),  (2*W, 0))
+    canvas.paste(Image.fromarray((label_arr*255).astype(np.uint8)).convert('RGB'), (W,   0))
+    canvas.paste(Image.fromarray((pred_arr*255).astype(np.uint8)).convert('RGB'),  (2*W, 0))
 
     draw = ImageDraw.Draw(canvas)
     draw.text((5, 5), "Image", fill="white")
     draw.text((W+5, 5), "Label", fill="white")
     draw.text((2*W+5,5), "Pred",  fill="white")
-
     canvas.save(os.path.join(out_dir, f'epoch_{epoch:03d}.png'))
 
 def main():
     cfg = configparser.ConfigParser()
     cfg.read('config.ini')
-    d = cfg['DEFAULT']
-    t = cfg['TRAINING']
+    d = cfg['DEFAULT']; t = cfg['TRAINING']
 
-    data_dir      = d.get('data_dir')
-    out_path      = d.get('model_output')
-    img_dir       = os.path.join(data_dir, 'images')
-    mask_dir      = os.path.join(data_dir, 'masks')
-    size          = d.getint('image_size')
-    bs            = d.getint('batch_size')
-    epochs        = d.getint('epochs')
-    val_frac      = d.getfloat('val_ratio')
-    fine_tune     = d.getboolean('fine_tune')
-    augment       = d.getboolean('augment')
-    shuffle       = d.getboolean('shuffle')
-    lr            = d.getfloat('learning_rate')
-    model_key     = d.get('model_type').lower()
-    loss_type     = d.get('loss_type').lower()
-    sched_type    = d.get('scheduler', fallback='none').lower()
-    sched_type    = None if sched_type=='none' else sched_type
+    data_dir     = d.get('data_dir')
+    out_path     = d.get('model_output')
+    img_dir      = os.path.join(data_dir, 'images')
+    mask_dir     = os.path.join(data_dir, 'masks')
+    size         = d.getint('image_size')
+    bs           = d.getint('batch_size')
+    epochs       = d.getint('epochs')
+    val_frac     = d.getfloat('val_ratio')
+    fine_tune    = d.getboolean('fine_tune')
+    augment      = d.getboolean('augment')
+    shuffle      = d.getboolean('shuffle')
+    lr           = d.getfloat('learning_rate')
+    model_key    = d.get('model_type').lower()
+    loss_type    = d.get('loss_type').lower()
+    sched_type   = d.get('scheduler', fallback='none').lower()
+    sched_type   = None if sched_type=='none' else sched_type
     sched_patience= t.getint('scheduler_patience')
 
-    vis_dir = os.path.join(data_dir, 'visualizations')
-    os.makedirs(vis_dir, exist_ok=True)
-
+    # build model factories using keyword args!
     factories = {
-        'deeplabv3+': lambda: smp.DeepLabV3Plus(encoder_name=ENCODER_NAME,
-                                                encoder_weights=ENCODER_WEIGHTS,
-                                                classes=1, activation=None),
-        'fpn':        lambda: smp.FPN(encoder_name=ENCODER_NAME,
-                                      encoder_weights=ENCODER_WEIGHTS,
-                                      classes=1, activation=None),
-        'unet':       lambda: smp.Unet(encoder_name=ENCODER_NAME,
-                                       encoder_weights=ENCODER_WEIGHTS,
-                                       classes=1, activation=None),
+        'deeplabv3+': lambda: smp.DeepLabV3Plus(
+            encoder_name=ENCODER_NAME,
+            encoder_weights=ENCODER_WEIGHTS,
+            classes=1, activation=None
+        ),
+        'fpn': lambda: smp.FPN(
+            encoder_name=ENCODER_NAME,
+            encoder_weights=ENCODER_WEIGHTS,
+            classes=1, activation=None
+        ),
+        'unet': lambda: smp.Unet(
+            encoder_name=ENCODER_NAME,
+            encoder_weights=ENCODER_WEIGHTS,
+            classes=1, activation=None
+        ),
     }
     if model_key not in factories:
-        print(f"Unknown model_type `{model_key}`.")
-        sys.exit(1)
+        print(f"Unknown model_type `{model_key}`."); sys.exit(1)
     model = factories[model_key]()
     if not fine_tune:
-        for p in model.encoder.parameters():
-            p.requires_grad = False
+        for p in model.encoder.parameters(): p.requires_grad=False
 
+
+    class DiceTverskyLoss(torch.nn.Module):
+        def __init__(self, dice_weight: float = 1.0, tversky_weight: float = 1.0):
+            super().__init__()
+            self.dice     = smp.losses.DiceLoss(mode='binary')
+            self.tversky  = smp.losses.TverskyLoss(mode='binary')
+            self.dw       = dice_weight
+            self.tw       = tversky_weight
+
+        def forward(self, y_pred, y_true):
+            d = self.dice(y_pred, y_true)
+            t = self.tversky(y_pred, y_true)
+            return self.dw * d + self.tw * t
+        
+    # loss selection
     losses = {
         'dice':    lambda: smp.losses.DiceLoss(mode='binary'),
         'bce':     lambda: smp.losses.SoftBCEWithLogitsLoss(),
         'focal':   lambda: smp.losses.FocalLoss(mode='binary'),
         'tversky': lambda: smp.losses.TverskyLoss(mode='binary'),
+        'jaccard': lambda: smp.losses.JaccardLoss(mode='binary'),
+        'dice_tversky':   lambda: DiceTverskyLoss(dice_weight=0.2, tversky_weight=0.8),
     }
     if loss_type not in losses:
-        print(f"Unknown loss_type `{loss_type}`.")
-        sys.exit(1)
+        print(f"Unknown loss_type `{loss_type}`."); sys.exit(1)
     criterion = losses[loss_type]()
 
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device      = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model.to(device)
 
-    imgs  = sorted(glob.glob(os.path.join(img_dir, '*.npy')))
+    # data & loaders
+    imgs  = sorted(glob.glob(os.path.join(img_dir,  '*.npy')))
     masks = sorted(glob.glob(os.path.join(mask_dir, '*.npy')))
-    assert len(imgs) == len(masks), "Image/mask count mismatch"
+    assert len(imgs)==len(masks), "Image/mask count mismatch"
 
     dataset = PatchDataset(imgs, masks, augment=augment, image_size=size)
-    n_val = int(len(dataset) * val_frac)
-    n_tr  = len(dataset) - n_val
+    n_val   = int(len(dataset)*val_frac)
+    n_tr    = len(dataset)-n_val
     tr_ds, val_ds = random_split(dataset, [n_tr, n_val])
 
-    tr_loader  = DataLoader(tr_ds,  batch_size=bs, shuffle=shuffle,
-                             num_workers=4, pin_memory=True)
-    val_loader = DataLoader(val_ds, batch_size=bs, shuffle=False,
-                             num_workers=2, pin_memory=True)
+    tr_loader = DataLoader(tr_ds,  batch_size=bs, shuffle=shuffle, num_workers=4, pin_memory=True)
+    val_loader= DataLoader(val_ds, batch_size=bs, shuffle=False,   num_workers=2, pin_memory=True)
 
-    # optimizer & scheduler
     optimizer = optim.Adam(model.parameters(), lr=lr)
-    if sched_type == 'plateau':
-        scheduler = optim.lr_scheduler.ReduceLROnPlateau(
-            optimizer, patience=sched_patience, verbose=True)
-    elif sched_type == 'cosine':
-        scheduler = optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=epochs)
+    if sched_type=='plateau':
+        scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, patience=sched_patience)
+    elif sched_type=='cosine':
+        scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     else:
         scheduler = None
 
-    monitor_key = t.get('early_stopping_monitor', 'val_iou')
-    es = EarlyStopping(patience=t.getint('early_stopping_patience'),
-                       min_delta=t.getfloat('early_stopping_min_delta'),
-                       mode=t.get('early_stopping_mode', 'max')) \
-         if t.getboolean('use_early_stopping') else None
-
     iou_metric = JaccardIndex(task='binary').to(device)
     f1_metric  = F1Score(task='binary').to(device)
+    es         = EarlyStopping(
+        patience=t.getint('early_stopping_patience'),
+        min_delta=t.getfloat('early_stopping_min_delta'),
+        mode=t.get('early_stopping_mode','max')
+    ) if t.getboolean('use_early_stopping') else None
 
-    best_metric = -float('inf')
-    best_state  = None
+    best_metric = -float('inf'); best_state=None
+    vis_dir = os.path.join(data_dir,'visualizations'); os.makedirs(vis_dir,exist_ok=True)
 
     for ep in range(1, epochs+1):
+        # ─── TRAIN ───────────────────────────────────────────────────
         model.train()
         train_loss = 0.0
-        for xb, yb in tr_loader:
-            xb, yb = xb.to(device), yb.to(device)
+        for xb,yb in tr_loader:
+            xb,yb = xb.to(device), yb.to(device)
             optimizer.zero_grad()
             out = model(xb)
-            loss = criterion(out, yb)
+            loss= criterion(out,yb)
             loss.backward()
             optimizer.step()
-            train_loss += loss.item() * xb.size(0)
+            train_loss += loss.item()*xb.size(0)
         train_loss /= n_tr
 
+        # ─── VALID ───────────────────────────────────────────────────
         model.eval()
-        val_loss = val_acc = val_iou = val_f1 = 0.0
+        val_loss=val_acc=val_iou=val_f1=0.0
         with torch.no_grad():
-            for xb, yb in val_loader:
-                xb, yb = xb.to(device), yb.to(device)
+            for xb,yb in val_loader:
+                xb,yb = xb.to(device), yb.to(device)
                 out = model(xb)
-                val_loss += criterion(out, yb).item() * xb.size(0)
-                pred = (torch.sigmoid(out) > 0.5).float()
-                val_acc += (pred == yb).float().mean().item() * xb.size(0)
-                val_iou += iou_metric(pred, yb).item() * xb.size(0)
-                val_f1  += f1_metric(pred, yb).item() * xb.size(0)
-        val_loss /= n_val
-        val_acc  /= n_val
-        val_iou  /= n_val
-        val_f1   /= n_val
+                val_loss += criterion(out,yb).item()*xb.size(0)
+                pred = (torch.sigmoid(out)>0.5).float()
+                val_acc += (pred==yb).float().mean().item()*xb.size(0)
+                val_iou += iou_metric(pred,yb).item()*xb.size(0)
+                val_f1  += f1_metric(pred,yb).item()*xb.size(0)
 
-        # save a random visualzation each epoch
-        idx_vis = random.randint(0, len(val_ds)-1)
-        xb0, yb0 = val_ds[idx_vis]
+        val_loss /= n_val; val_acc/= n_val; val_iou/=n_val; val_f1/=n_val
+
+        # ─── VISUALIZE one random patch ───────────────────────────────
+        idx_vis = random.randrange(len(val_ds))
+        xb0,yb0 = val_ds[idx_vis]
         with torch.no_grad():
-            out0  = model(xb0.unsqueeze(0).to(device))
-            pred0 = (torch.sigmoid(out0) > 0.5).float().cpu()
+            out0 = model(xb0.unsqueeze(0).to(device))
+            pred0= (torch.sigmoid(out0)>0.5).float().cpu()
         save_visual(ep, vis_dir, xb0.cpu(), yb0.cpu(), pred0)
 
+        # ─── SCHEDULER & EARLY STOP ──────────────────────────────────
         if scheduler:
-            if sched_type == 'plateau':
-                scheduler.step(val_loss)
-            else:
-                scheduler.step()
-
-        current = {
-            'val_accuracy': val_acc,
-            'val_iou':      val_iou,
-            'val_f1':       val_f1,
-            'val_loss':    -val_loss
-        }[monitor_key]
+            if sched_type=='plateau': scheduler.step(val_loss)
+            else:                     scheduler.step()
+        current = val_iou if t.get('early_stopping_monitor','val_iou')=='val_iou' else -val_loss
         if es and es.step(current):
-            print(f"Early stopping at epoch {ep}")
-            break
+            print(f"Early stopping at epoch {ep}"); break
+
+        # ─── CHECKPOINT ──────────────────────────────────────────────
         if current > best_metric:
-            best_metric = current
-            best_state  = model.state_dict()
+            best_metric, best_state = current, model.state_dict()
             torch.save({
                 'model_state_dict': best_state,
                 'model_type':       model_key,
@@ -288,26 +300,27 @@ def main():
               f"train_loss={train_loss:.4f} val_loss={val_loss:.4f} "
               f"val_acc={val_acc:.4f} val_iou={val_iou:.4f} val_f1={val_f1:.4f}")
 
+    # ─── FINAL EVAL ON BEST ────────────────────────────────────────
     if best_state is not None:
         model.load_state_dict(best_state)
         model.eval()
-        tot = len(val_ds)
-        vl = va = vi = vf = 0.0
+        tot= len(val_ds); vl=va=vi=vf=0.0
         with torch.no_grad():
-            for xb, yb in val_loader:
-                xb, yb = xb.to(device), yb.to(device)
+            for xb,yb in val_loader:
+                xb,yb = xb.to(device), yb.to(device)
                 out = model(xb)
-                vl += criterion(out, yb).item() * xb.size(0)
-                pred = (torch.sigmoid(out) > 0.5).float()
-                va += (pred == yb).float().mean().item() * xb.size(0)
-                vi += iou_metric(pred, yb).item() * xb.size(0)
-                vf += f1_metric(pred, yb).item() * xb.size(0)
+                vl += criterion(out,yb).item()*xb.size(0)
+                pred= (torch.sigmoid(out)>0.5).float()
+                va += (pred==yb).float().mean().item()*xb.size(0)
+                vi += iou_metric(pred,yb).item()*xb.size(0)
+                vf += f1_metric(pred,yb).item()*xb.size(0)
         print("\n=== Final on best model ===")
         print(f"val_loss={vl/tot:.4f} val_acc={va/tot:.4f} "
               f"val_iou={vi/tot:.4f} val_f1={vf/tot:.4f}")
 
-    print(f"\nTraining complete. Best {monitor_key} = {best_metric:.4f}")
+    print(f"\nTraining complete. Best val_iou = {best_metric:.4f}")
     print("Checkpoint saved to", out_path)
+
 
 if __name__ == '__main__':
     main()
