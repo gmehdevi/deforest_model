@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Batch‐predict a deforestation mask GeoTIFF for every model checkpoint
-and every combination of parameters, configured via globals at the top.
+and every combination of parameters.
 """
 
 import os
@@ -10,20 +10,20 @@ import subprocess
 from itertools import product
 
 
-CHECKPOINTS_DIR = "./checkpoints"
+CHECKPOINTS_DIR = "./new_checkpoints"
 
 PREDICTOR_SCRIPT = "pred.py"
 
-RASTER = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/mosaics/mosaic_7.tif"
+RASTER = "/mnt/Gabriel/deforest/mosaics/mosaic_4.tif"
 
-OUT_DIR = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks"
+OUT_DIR = "/mnt/Gabriel/deforest/mosaics/new_masks_m6"
 
 PATCH_SIZES   = [256]
-OVERLAPS      = [0.5]
-THRESHOLDS    = [0.5]
+OVERLAPS      = [0.75]
+THRESHOLDS    = [0.75]
 MIN_REGIONS   = [10000]
 CLOSINGS      = [10]
-BLUR_SIGMAS   = [1] 
+BLUR_SIGMAS   = [0] 
 
 PYTHON = sys.executable
 

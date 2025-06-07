@@ -2,3 +2,5 @@
 env
 pred_mask*
 masks
+*.log
+*checkpoint*

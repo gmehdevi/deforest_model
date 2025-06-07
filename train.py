@@ -93,17 +93,8 @@ from PIL import Image, ImageDraw
 #   • mobileone_s3    → ['imagenet']
 #   • mobileone_s4    → ['imagenet']
 
-ENCODER_NAME    = "efficientnet-b3"
-ENCODER_WEIGHTS = "imagenet"  # or None
-
-from segmentation_models_pytorch.encoders import encoders as _smp_encoders
-
-print("Available backbones and their pretrained-weights options:")
-for backbone_name, backbone_cfg in _smp_encoders.items():
-    weight_opts = list(backbone_cfg['pretrained_settings'].keys())
-    print(f"  • {backbone_name:15s} → {weight_opts}")
-print("")  # blank line for readability
-
+ENCODER_NAME    = "efficientnet-b7"
+ENCODER_WEIGHTS = "imagenet"
 
 class PatchDataset(Dataset):
     def __init__(self, img_paths, mask_paths, augment=False, image_size=None):
@@ -221,7 +212,31 @@ class DiceTverskyLoss(torch.nn.Module):
         d = self.dice(y_pred, y_true)
         t = self.tversky(y_pred, y_true)
         return self.dw * d + self.tw * t
-        
+    
+
+class EdgeWeightedDiceLoss(torch.nn.Module):
+    def __init__(self, edge_weight: float = 2.0, smooth: float = 1e-6):
+        super().__init__()
+        self.edge_weight = edge_weight
+        self.smooth      = smooth
+        self.register_buffer('laplacian', torch.tensor([[[[ 1,  1,  1],
+                                                          [ 1, -8,  1],
+                                                          [ 1,  1,  1]]]],
+                                                        dtype=torch.float32))
+    def forward(self, y_pred, y_true):
+        kernel = self.laplacian.to(y_true.device)
+        edges  = torch.nn.functional.conv2d(y_true, kernel, padding=1).abs()
+        edge_mask = (edges > 0).float()
+        weight_map = 1.0 + self.edge_weight * edge_mask
+
+        inter = (weight_map * y_pred * y_true).sum(dim=(2,3))
+        union = (weight_map * y_pred).sum(dim=(2,3)) + \
+                (weight_map * y_true).sum(dim=(2,3))
+
+        dice_score = (2*inter + self.smooth) / (union + self.smooth)
+        return 1.0 - dice_score.mean()
+
+
 def main():
     cfg = configparser.ConfigParser()
     cfg.read('config.ini')
@@ -275,7 +290,9 @@ def main():
         'focal':   lambda: smp.losses.FocalLoss(mode='binary'),
         'tversky': lambda: smp.losses.TverskyLoss(mode='binary'),
         'jaccard': lambda: smp.losses.JaccardLoss(mode='binary'),
+        'lovasz':  lambda: smp.losses.LovaszLoss(mode='binary'),
         'dice_tversky':   lambda: DiceTverskyLoss(dice_weight=0.2, tversky_weight=0.8),
+        'edge_weighted_dice': lambda: EdgeWeightedDiceLoss(edge_weight=1.2),
     }
     if loss_type not in losses:
         print(f"Unknown loss_type `{loss_type}`."); sys.exit(1)
