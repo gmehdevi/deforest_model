@@ -12,13 +12,13 @@ from rasterio.windows import Window
 from scipy.ndimage import binary_closing, label as cc_label
 from tqdm import tqdm
 
-DEFAULT_INPUT_MASK    = "/mnt/Gabriel/deforest/mosaics/masks/mosaic_3_mask.tif"
-DEFAULT_OUTPUT_MASK   = "/mnt/Gabriel/deforest/mosaics/masks/mosaic_3_mask_cleaned.tif"
-DEFAULT_CLOSING_SIZE  = 5
-DEFAULT_MIN_REGION    = 100000
+DEFAULT_INPUT_MASK    = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed3.tif"
+DEFAULT_OUTPUT_MASK   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed3_cleaned.tif"
+DEFAULT_CLOSING_SIZE  = 11
+DEFAULT_MIN_REGION    = 100
 CLOSING_TILE_SIZE     = 2048
 LABEL_TILE_SIZE       = 1024
-TMP_BASE_DIR          = None
+TMP_BASE_DIR          = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/tmp"
 LOG_FILE              = None
 
 logger = logging.getLogger("clean_mask")

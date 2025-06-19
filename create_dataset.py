@@ -3,7 +3,9 @@
 Generate paired image+mask patches for segmentation training from
  a folder of .zip files each containing a JPEG/GeoTIFF + its world file.
 Supports optional global blur and skips patches without any mask pixels.
-This version focuses patch generation per-polygon to maximize mask coverage.
+This version focuses patch generation per-polygon to maximize mask coverage,
+and avoids GEOS topology errors by using a simple bounding-box test and
+repairing invalid geometries.
 """
 
 import os
@@ -20,14 +22,14 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from tqdm import tqdm
 
-VECTOR_PATH     = "/mnt/Gabriel/deforest/diff3.gpkg"
-OUTPUT_IMG_DIR  = "/mnt/Gabriel/deforest/deforest_ds/images"
-OUTPUT_MASK_DIR = "/mnt/Gabriel/deforest/deforest_ds/masks"
-ZIP_FOLDER      = "/mnt/Gabriel/Ortofoto/"
+VECTOR_PATH     = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/new_train_semi_automatic.gpkg"
+OUTPUT_IMG_DIR  = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest_semi_automatic/images"
+OUTPUT_MASK_DIR = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest_semi_automatic/masks"
+ZIP_FOLDER      = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/Orto/"
 CRS             = "EPSG:5514"
 PATCH_SIZE      = 256
-OVERLAP         = 0.25
-BLUR_ENABLED    = True
+OVERLAP         = 0.5
+BLUR_ENABLED    = False
 BLUR_SIGMA      = 3.0
 MIN_MASK_PIXELS = 1000
 
@@ -84,7 +86,7 @@ def read_world_params(zf: zipfile.ZipFile, world_file):
     return (A, E, C, F)
 
 
-def process_zip(zip_fp, vector_geoms, args):
+def process_zip(zip_fp, args):
     with zipfile.ZipFile(zip_fp) as zf:
         img_name, world_name = find_raster_and_world(zf)
         world_params         = read_world_params(zf, world_name)
@@ -94,16 +96,14 @@ def process_zip(zip_fp, vector_geoms, args):
         nodata_val = src.nodata if src.nodata is not None else 0
         img_w, img_h = src.width, src.height
 
-        union_geom = vector_geoms.geometry.union_all()
-
         full_bbox = compute_image_bbox(world_params, img_w, img_h)
-        if not full_bbox.intersects(union_geom):
+        if not full_bbox.intersects(args.union_bbox):
             return 0, 0, 0
 
         visited = set()
         cnt_patches = cnt_mask_px = 0
 
-        for geom in vector_geoms.geometry:
+        for geom in args.gdf.geometry:
             if geom is None or geom.is_empty:
                 continue
 
@@ -207,17 +207,25 @@ def main():
     os.makedirs(args.out_mask_dir, exist_ok=True)
 
     gdf = gpd.read_file(args.vector).to_crs(args.crs)
+    invalid = ~gdf.geometry.is_valid
+    if invalid.any():
+        gdf.loc[invalid, 'geometry'] = gdf.loc[invalid, 'geometry'].buffer(0)
+
+    minx, miny, maxx, maxy = gdf.total_bounds
+    union_bbox = box(minx, miny, maxx, maxy)
+
     args.gdf = gdf
+    args.union_bbox = union_bbox
 
     total_patches = total_mask_px = total_pixels = 0
     for fname in tqdm(os.listdir(args.zip_folder)):
         if not fname.lower().endswith(".zip"):
             continue
         zip_fp = os.path.join(args.zip_folder, fname)
-        p_cnt, m_cnt, pix_cnt = process_zip(zip_fp, gdf, args)
+        p_cnt, m_cnt, pix_cnt = process_zip(zip_fp, args)
         total_patches += p_cnt
-        total_mask_px += m_cnt
-        total_pixels  += pix_cnt
+        total_mask_px  += m_cnt
+        total_pixels   += pix_cnt
 
     print("\nDataset summary:")
     print(f"  Total patches created: {total_patches}")

@@ -18,21 +18,21 @@ from torchvision.transforms import ToTensor
 from PIL import Image
 from tqdm import tqdm
 
-MODEL_CHECKPOINT            = "./new_checkpoints/best_model_unet_dice_tversky_resnet_ft.pth"
-RASTER_IN                   = "/mnt/Gabriel/deforest/mosaics/mosaic_7.tif"
-OUT_MASK_TIF                = "/mnt/Gabriel/deforest/mosaics/masks/mosaic_7_mask_jiri.tif"
+MODEL_CHECKPOINT            = "./unet_ft_enb7_dt_sa.pth"
+RASTER_IN                   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/mosaics/water_bodies_m3.tif"
+OUT_MASK_TIF                = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_sa.tif"
 
 PATCH_SIZE                  = 256
 OVERLAP                     = 0.75
-THRESHOLD                   = 0.1
+THRESHOLD                   = 0.5
 
 BLUR_ENABLED                = False
 BLUR_SIGMA                  = 3
-TMP_DIR                     = None
+TMP_DIR                     = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/tmp"
 
 LOG_FILE                    = None
 
-JIRI_MODE_DEFAULT           = True
+JIRI_MODE_DEFAULT           = None
 SECONDARY_THRESHOLD_DEFAULT = None
 
 logger = logging.getLogger("predict_mask")

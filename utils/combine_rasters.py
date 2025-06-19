@@ -15,8 +15,8 @@ from tqdm import tqdm
 from PIL import Image
 
 
-ZIP_FOLDER = "/mnt/Gabriel/Ortofoto/"
-OUTPUT_DIR = "/mnt/Gabriel/Ortofoto/mosaics/"
+ZIP_FOLDER = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/Orto_test"
+OUTPUT_DIR = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/Orto_test_combined"
 TARGET_CRS = "EPSG:5514"
 NODATA = None
 

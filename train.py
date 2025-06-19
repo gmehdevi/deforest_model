@@ -369,7 +369,7 @@ def main():
             pred0= (torch.sigmoid(out0)>0.5).float().cpu()
         save_visual(ep, vis_dir, xb0.cpu(), yb0.cpu(), pred0)
 
-        # ─── SCHEDULER & EARLY STOP ──────────────────────────────────
+        # ─── SCHEDULER ──────────────────────────────────
         if scheduler:
             if sched_type=='plateau': scheduler.step(val_loss)
             else:                     scheduler.step()

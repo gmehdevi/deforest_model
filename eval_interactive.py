@@ -18,9 +18,9 @@ from matplotlib.widgets import Slider
 from torchvision import transforms
 from PIL import Image
 
-MODEL_CKPT = "./new_checkpoints/best_model_unet_dice_tversky_resnet_ft.pth"
-DATA_DIR   = "/mnt/Gabriel/deforest/new_deforest/images"
-MASK_DIR   = "/mnt/Gabriel/deforest/new_deforest/masks"  # or None
+MODEL_CKPT = "./unet_ft_enb7_dt_sa.pth"
+DATA_DIR   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest_semi_automatic/images"
+MASK_DIR   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/deforest_semi_automatic/masks"  # or None
 IMAGE_SIZE = 256
 INIT_THR   = 0.5
 

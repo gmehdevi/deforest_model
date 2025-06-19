@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Batch‐predict a deforestation mask GeoTIFF for every model checkpoint
+Batch‐predict a deforestation mask GeoTIFF for every model checkpoint within a directory
 and every combination of parameters.
 """
 
