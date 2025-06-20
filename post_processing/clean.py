@@ -13,12 +13,14 @@ from rasterio.windows import Window
 from scipy.ndimage import binary_closing, label as cc_label
 from tqdm import tqdm
 
-INPUT_MASK    = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed.tif"
-OUTPUT_MASK   = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed_cleaned.tif"
-CLOSING_SIZE  = 11
-MIN_REGION    = 100
-TILE_SIZE     = 1024
-LOG_FILE      = None
+INPUT_MASK = (
+    "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed.tif"
+)
+OUTPUT_MASK = "/media/bob/49cebfbd-1ad7-4b47-9f6f-45b353986c07/masks/water_bodies_m3_removed_cleaned.tif"
+CLOSING_SIZE = 11
+MIN_REGION = 100
+TILE_SIZE = 1024
+LOG_FILE = None
 
 
 def setup_logger(log_file: str = LOG_FILE) -> logging.Logger:
@@ -37,8 +39,8 @@ def setup_logger(log_file: str = LOG_FILE) -> logging.Logger:
 
 class UnionFind:
     def __init__(self):
-        self.parent: dict[int,int] = {}
-        self.sizes: dict[int,int] = {}
+        self.parent: dict[int, int] = {}
+        self.sizes: dict[int, int] = {}
 
     def make_set(self, label: int, size: int = 0) -> None:
         self.parent[label] = label
@@ -81,12 +83,12 @@ def process_tiles(
     labels_mm_path: str,
     K: int,
     tile_size: int,
-    uf: UnionFind
+    uf: UnionFind,
 ) -> tuple[int, int, tuple[range, range]]:
     H, W = src.height, src.width
     r = K // 2
     close_struct = np.ones((K, K), dtype=bool)
-    conn_struct  = np.ones((3, 3), dtype=bool)
+    conn_struct = np.ones((3, 3), dtype=bool)
 
     labels_mm = np.memmap(labels_mm_path, dtype=np.uint32, mode="w+", shape=(H, W))
     next_label = 1
@@ -106,13 +108,13 @@ def process_tiles(
             r1 = min(H, row0 + h + r)
             c1 = min(W, col0 + w + r)
             window = Window(c0, r0, c1 - c0, r1 - r0)
-            block  = src.read(1, window=window).astype(bool)
+            block = src.read(1, window=window).astype(bool)
 
             closed = binary_closing(block, structure=close_struct)
 
             off_r = row0 - r0
             off_c = col0 - c0
-            central = closed[off_r:off_r + h, off_c:off_c + w]
+            central = closed[off_r : off_r + h, off_c : off_c + w]
 
             local_lbl, nloc = cc_label(central, structure=conn_struct)
             if nloc > 0:
@@ -127,19 +129,15 @@ def process_tiles(
                     next_label += 1
 
                 global_tile = local2glob[local_lbl]
-                labels_mm[row0:row0 + h, col0:col0 + w] = global_tile
+                labels_mm[row0 : row0 + h, col0 : col0 + w] = global_tile
 
                 if row0 > 0:
                     merge_boundary(
-                        labels_mm[row0 - 1, col0:col0 + w],
-                        global_tile[0, :],
-                        uf
+                        labels_mm[row0 - 1, col0 : col0 + w], global_tile[0, :], uf
                     )
                 if col0 > 0:
                     merge_boundary(
-                        labels_mm[row0:row0 + h, col0 - 1],
-                        global_tile[:, 0],
-                        uf
+                        labels_mm[row0 : row0 + h, col0 - 1], global_tile[:, 0], uf
                     )
 
             pbar.update(1)
@@ -161,30 +159,32 @@ def filter_and_write(
     profile: dict,
     uf: UnionFind,
     min_region: int,
-    tile_size: tuple[int, int]
+    tile_size: tuple[int, int],
 ) -> None:
     H, W = profile["height"], profile["width"]
     th, tw = tile_size
 
     valid_roots = {root for root, sz in uf.sizes.items() if sz >= min_region}
 
-    labels_mm  = np.memmap(labels_mm_path, dtype=np.uint32, mode="r",  shape=(H, W))
-    cleaned_mm = np.memmap(cleaned_mm_path, dtype=np.uint8,  mode="w+", shape=(H, W))
+    labels_mm = np.memmap(labels_mm_path, dtype=np.uint32, mode="r", shape=(H, W))
+    cleaned_mm = np.memmap(cleaned_mm_path, dtype=np.uint8, mode="w+", shape=(H, W))
 
     for row0 in range(0, H, th):
         for col0 in range(0, W, tw):
             h = min(th, H - row0)
             w = min(tw, W - col0)
 
-            tile = labels_mm[row0:row0 + h, col0:col0 + w]
+            tile = labels_mm[row0 : row0 + h, col0 : col0 + w]
             flat = tile.ravel()
 
             uniq, inv = np.unique(flat, return_inverse=True)
-            roots = np.array([uf.find(int(u)) if u != 0 else 0 for u in uniq], dtype=np.uint32)
+            roots = np.array(
+                [uf.find(int(u)) if u != 0 else 0 for u in uniq], dtype=np.uint32
+            )
 
             keep = np.isin(roots, list(valid_roots))
             cleaned_flat = keep[inv].astype(np.uint8)
-            cleaned_mm[row0:row0 + h, col0:col0 + w] = cleaned_flat.reshape((h, w))
+            cleaned_mm[row0 : row0 + h, col0 : col0 + w] = cleaned_flat.reshape((h, w))
 
     cleaned_mm.flush()
 
@@ -192,37 +192,41 @@ def filter_and_write(
         with rasterio.open(output_path, "w", **profile) as dst:
             for _, window in dst.block_windows(1):
                 r0, c0 = window.row_off, window.col_off
-                h, w   = window.height, window.width
-                dst.write(cleaned_mm[r0:r0 + h, c0:c0 + w], 1, window=window)
+                h, w = window.height, window.width
+                dst.write(cleaned_mm[r0 : r0 + h, c0 : c0 + w], 1, window=window)
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Clean a binary mask TIFF"
+    parser = argparse.ArgumentParser(description="Clean a binary mask TIFF")
+    parser.add_argument(
+        "--input-mask", "-i", default=INPUT_MASK, help="Path to input binary mask TIFF"
     )
     parser.add_argument(
-        "--input-mask", "-i", default=INPUT_MASK,
-        help="Path to input binary mask TIFF"
+        "--output-mask", "-o", default=OUTPUT_MASK, help="Path for cleaned output TIFF"
     )
     parser.add_argument(
-        "--output-mask", "-o", default=OUTPUT_MASK,
-        help="Path for cleaned output TIFF"
+        "--closing-size",
+        "-c",
+        type=int,
+        default=CLOSING_SIZE,
+        help="Kernel size for binary closing (odd integer)",
     )
     parser.add_argument(
-        "--closing-size", "-c", type=int, default=CLOSING_SIZE,
-        help="Kernel size for binary closing (odd integer)"
+        "--min-region",
+        "-m",
+        type=int,
+        default=MIN_REGION,
+        help="Minimum connected‐component size to keep",
     )
     parser.add_argument(
-        "--min-region", "-m", type=int, default=MIN_REGION,
-        help="Minimum connected‐component size to keep"
+        "--tile-size",
+        "-t",
+        type=int,
+        default=TILE_SIZE,
+        help="Tile edge length for processing",
     )
     parser.add_argument(
-        "--tile-size", "-t", type=int, default=TILE_SIZE,
-        help="Tile edge length for processing"
-    )
-    parser.add_argument(
-        "--log-file", default=LOG_FILE,
-        help="Optional path to write a log file"
+        "--log-file", default=LOG_FILE, help="Optional path to write a log file"
     )
     args = parser.parse_args()
 
@@ -230,7 +234,7 @@ def main():
     logger.info("Starting optimized clean_mask (modular)")
 
     tmpdir = tempfile.mkdtemp(prefix="clean_mask_opt_")
-    labels_mm_path  = os.path.join(tmpdir, "labels_mm.dat")
+    labels_mm_path = os.path.join(tmpdir, "labels_mm.dat")
     cleaned_mm_path = os.path.join(tmpdir, "cleaned_mm.dat")
     uf = UnionFind()
 
@@ -238,17 +242,17 @@ def main():
         with Env(GDAL_NUM_THREADS="ALL_CPUS"):
             with rasterio.open(args.input_mask) as src:
                 H, W, _ = process_tiles(
-                    src, labels_mm_path,
-                    args.closing_size, args.tile_size,
-                    uf, logger
+                    src, labels_mm_path, args.closing_size, args.tile_size, uf, logger
                 )
                 profile = src.profile.copy()
-                profile.update({
-                    "driver": "GTiff",
-                    "count": 1,
-                    "dtype": rasterio.uint8,
-                    "nodata": 255
-                })
+                profile.update(
+                    {
+                        "driver": "GTiff",
+                        "count": 1,
+                        "dtype": rasterio.uint8,
+                        "nodata": 255,
+                    }
+                )
 
         finalize_unionfind(uf)
 
@@ -259,7 +263,7 @@ def main():
             profile,
             uf,
             args.min_region,
-            (args.tile_size, args.tile_size)
+            (args.tile_size, args.tile_size),
         )
 
         logger.info("Cleaning complete: %s", args.output_mask)
