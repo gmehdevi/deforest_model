@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="title description">
+<title id="title">Forested area detection — illustrative workflow</title>
+<desc id="description">Four-stage forest detection pipeline: imagery and polygon labels, dataset preparation and training, overlapping raster prediction, and cleaned georeferenced output. This is an illustrative placeholder, not a measured result.</desc>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" fill="#0f766e"/></marker></defs>
+<rect width="1200" height="560" fill="#f8fafc"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="48" y="39" font-size="12" font-weight="700" fill="#0f766e" letter-spacing="1.5">PROJECT OVERVIEW</text>
+<text x="48" y="82" font-size="32" font-weight="700" fill="#172033" >Forested area detection</text>
+<text x="48" y="116" font-size="18" font-weight="400" fill="#475569" >From labelled imagery to predictions that retain their geographic context.</text>
+<rect x="48" y="168" width="252" height="180" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="64" y="183" width="28" height="4" rx="2" fill="#0f766e"/>
+<text x="64" y="209" font-size="11" font-weight="700" fill="#0f766e" letter-spacing="1.1">INPUTS</text>
+<text x="64" y="242" font-size="21" font-weight="700" fill="#172033" >Imagery + labels</text>
+<text x="64" y="273" font-size="15" font-weight="400" fill="#475569" >Raster tiles</text>
+<text x="64" y="296" font-size="15" font-weight="400" fill="#475569" >Forest polygons</text>
+<text x="64" y="328" font-size="11.5" font-weight="400" fill="#64748b" >Georeferenced source data</text>
+<line x1="307" y1="258" x2="324" y2="258" stroke="#0f766e" stroke-width="2.3" marker-end="url(#arrow)"/>
+<rect x="332" y="168" width="252" height="180" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="348" y="183" width="28" height="4" rx="2" fill="#2563eb"/>
+<text x="348" y="209" font-size="11" font-weight="700" fill="#2563eb" letter-spacing="1.1">PREPARATION</text>
+<text x="348" y="242" font-size="21" font-weight="700" fill="#172033" >Dataset + training</text>
+<text x="348" y="273" font-size="15" font-weight="400" fill="#475569" >Paired image / mask patches</text>
+<text x="348" y="296" font-size="15" font-weight="400" fill="#475569" >Configurable segmentation</text>
+<text x="348" y="328" font-size="11.5" font-weight="400" fill="#64748b" >create_dataset.py / train.py</text>
+<line x1="591" y1="258" x2="608" y2="258" stroke="#0f766e" stroke-width="2.3" marker-end="url(#arrow)"/>
+<rect x="616" y="168" width="252" height="180" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="632" y="183" width="28" height="4" rx="2" fill="#2563eb"/>
+<text x="632" y="209" font-size="11" font-weight="700" fill="#2563eb" letter-spacing="1.1">INFERENCE</text>
+<text x="632" y="242" font-size="21" font-weight="700" fill="#172033" >Raster prediction</text>
+<text x="632" y="273" font-size="15" font-weight="400" fill="#475569" >Overlapping image patches</text>
+<text x="632" y="296" font-size="15" font-weight="400" fill="#475569" >Prediction aggregation</text>
+<text x="632" y="328" font-size="11.5" font-weight="400" fill="#64748b" >pred.py</text>
+<line x1="875" y1="258" x2="892" y2="258" stroke="#0f766e" stroke-width="2.3" marker-end="url(#arrow)"/>
+<rect x="900" y="168" width="252" height="180" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="916" y="183" width="28" height="4" rx="2" fill="#0f766e"/>
+<text x="916" y="209" font-size="11" font-weight="700" fill="#0f766e" letter-spacing="1.1">OUTPUT</text>
+<text x="916" y="242" font-size="21" font-weight="700" fill="#172033" >Cleaned GeoTIFF</text>
+<text x="916" y="273" font-size="15" font-weight="400" fill="#475569" >Refine predicted masks</text>
+<text x="916" y="296" font-size="15" font-weight="400" fill="#475569" >Keep source georeferencing</text>
+<text x="916" y="328" font-size="11.5" font-weight="400" fill="#64748b" >post_processing/</text>
+<rect x="48" y="387" width="1104" height="99" rx="12" fill="#eaf3f3"/>
+<text x="68" y="420" font-size="17" font-weight="700" fill="#0f766e" >Prepared for geospatial reuse</text>
+<text x="68" y="452" font-size="17" font-weight="400" fill="#172033" >The output keeps its spatial reference so masks can be inspected and reused in forestry workflows.</text>
+<line x1="48" y1="510" x2="1152" y2="510" stroke="#d8e1e9" stroke-width="1"/>
+<text x="48" y="536" font-size="11" font-weight="700" fill="#64748b" letter-spacing="1.3">ILLUSTRATIVE PLACEHOLDER</text>
+<text x="1152" y="536" font-size="11" font-weight="400" fill="#64748b" text-anchor="end">Project workflow</text>
+</g></svg>
